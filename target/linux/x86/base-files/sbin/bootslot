@@ -1,0 +1,166 @@
+#!/bin/sh
+# Shows the slots of an x86 EFI dual-boot install and sets the one GRUB
+# boots next
+
+. /lib/upgrade/common.sh
+. /lib/upgrade/platform.sh
+
+VERBOSE=1
+BOOTMNT=/tmp/bootslot.boot
+ROOTMNT=/tmp/bootslot.root
+
+usage() {
+	cat <<EOF
+Usage: ${0##*/} [status]
+       ${0##*/} switch|stay|0|1 [-f] [-r]
+
+  status  each slot's rootfs, release and kernel, and the slot GRUB boots next
+  switch  boot the slot that is not running
+  stay    boot the running slot, which cancels a switch
+  0, 1    boot that slot
+
+  -f      set the slot even when its kernel or rootfs is missing
+  -r      reboot once it is set
+
+A slot that GRUB is sent to gets two boots to complete (/etc/init.d/done
+marks completion); after that GRUB goes back to the other slot. A boot that
+completes keeps its slot.
+EOF
+}
+
+die() {
+	echo "$*" >&2
+	exit 1
+}
+
+cleanup() {
+	umount "$ROOTMNT" 2>/dev/null
+	umount "$BOOTMNT" 2>/dev/null
+	rmdir "$ROOTMNT" "$BOOTMNT" 2>/dev/null
+}
+
+slot_dev() { # <n>
+	[ "$1" = 0 ] && echo "$partdev" || echo "$partdevalt"
+}
+
+slot_suffix() { # <n>
+	[ "$1" = 0 ] || echo _alt
+}
+
+slot_fstype() { # <dev>
+	[ "$(get_magic_long "/dev/$1")" = 68737173 ] && { echo squashfs; return; }
+	[ "$(dd if="/dev/$1" bs=1 skip=1080 count=2 2>/dev/null | hexdump -v -e '2/1 "%02x"')" = 53ef ] && echo ext4
+}
+
+release_of() { # <openwrt_release>
+	sed -n "s/^DISTRIB_DESCRIPTION='\(.*\)'$/\1/p" "$1" 2>/dev/null
+}
+
+slot_release() { # <n> <fstype>
+	local opts=ro release
+
+	if [ "$1" = "$running" ]; then
+		[ -f /rom/etc/openwrt_release ] && release_of /rom/etc/openwrt_release || release_of /etc/openwrt_release
+		return
+	fi
+
+	case "$2" in
+	squashfs) ;;
+	ext4) opts=ro,noload ;;
+	*) return ;;
+	esac
+	mkdir -p "$ROOTMNT"
+	mount -t "$2" -o "$opts" "/dev/$(slot_dev "$1")" "$ROOTMNT" 2>/dev/null || return
+	release="$(release_of "$ROOTMNT/etc/openwrt_release")"
+	umount "$ROOTMNT"
+	echo "$release"
+}
+
+grubenv_get() { # <key>
+	grub-editenv "$GRUBENV" list | sed -n "s/^$1=//p"
+}
+
+# The running slot is marked with a star, bold green on a terminal; the
+# next one only when it is the other
+status() {
+	local n dev fstype kernel release mark on off next target attempt bold= normal=
+
+	target="$(grubenv_get target_slot)"
+	attempt="$(grubenv_get attempt)"
+	[ -t 1 ] && bold="$(printf '\033[1;32m')" normal="$(printf '\033[0m')"
+
+	for n in 0 1; do
+		dev="$(slot_dev $n)"
+		fstype="$(slot_fstype "$dev")"
+		kernel="$BOOTMNT/boot/vmlinuz$(slot_suffix $n)"
+		release="$(slot_release $n "$fstype")"
+		mark=' ' on= off= next=
+		[ $n = "$running" ] && mark='*' on="$bold" off="$normal"
+		[ $n != "$running" ] && [ $n = "${target:-0}" ] && next=' <- next boot'
+		printf '%s%s slot %s  /dev/%-12s %-9s %-40s %s%s%s\n' "$on" "$mark" "$n" "$dev" \
+			"${fstype:-unknown}" "${release:-no release}" \
+			"$([ -f "$kernel" ] && date -r "$kernel" +'kernel %Y-%m-%d %H:%M' || echo 'no kernel')" \
+			"$off" "$next"
+	done
+
+	[ "${target:-0}" = "$running" ] || \
+		echo "Switching to slot $target, back to slot $running after two boots that do not complete"
+	[ -z "$attempt" -o "$attempt" = 0 ] || \
+		echo "GRUB attempt counter: $attempt (reset when a boot completes)"
+}
+
+set_target() { # <n>
+	local n="$1" dev suffix
+
+	dev="$(slot_dev $n)"
+	suffix="$(slot_suffix $n)"
+	[ -n "$FORCE" ] || {
+		[ -f "$BOOTMNT/boot/vmlinuz$suffix" ] || \
+			die "Slot $n has no kernel (/boot/vmlinuz$suffix); -f sets it anyway"
+		[ -n "$(slot_fstype "$dev")" ] || \
+			die "Slot $n has no squashfs or ext4 rootfs on /dev/$dev; -f sets it anyway"
+	}
+
+	grub-editenv "$GRUBENV" set attempt=0 target_slot=$n || die "Unable to write $GRUBENV"
+	sync
+
+	if [ "$n" = "$running" ]; then
+		echo "GRUB boots slot $n, the running one, next"
+	else
+		echo "GRUB boots slot $n next, and goes back to slot $running after two boots that do not complete"
+	fi
+}
+
+cmd= FORCE= REBOOT=
+for arg in "$@"; do
+	case "$arg" in
+	-f) FORCE=1 ;;
+	-r) REBOOT=1 ;;
+	-h|--help|help) usage; exit 0 ;;
+	status|switch|stay|0|1) [ -z "$cmd" ] || { usage >&2; exit 1; }; cmd="$arg" ;;
+	*) usage >&2; exit 1 ;;
+	esac
+done
+
+is_gpt_dualboot || die "Not a dual-boot install: no openwrt_boot partition"
+grep -q 'root=PARTLABEL=openwrt_rootfs' /proc/cmdline || die "Not booted from a dual-boot slot"
+# Sets bootpart, partdev, partdevalt, and slot for the one not running
+platform_dualboot_devices >/dev/null || exit 1
+running=$((1 - slot))
+
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+mkdir -p "$BOOTMNT"
+mount -o rw,noatime "/dev/$bootpart" "$BOOTMNT" || die "Unable to mount /dev/$bootpart"
+GRUBENV="$BOOTMNT/boot/grub/grubenv"
+[ -f "$GRUBENV" ] || die "No $GRUBENV on /dev/$bootpart"
+
+case "${cmd:-status}" in
+status) status; exit 0 ;;
+switch) set_target "$slot" ;;
+stay) set_target "$running" ;;
+*) set_target "$cmd" ;;
+esac
+
+[ -n "$REBOOT" ] && { cleanup; reboot; }
+exit 0
