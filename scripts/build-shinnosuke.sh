@@ -42,11 +42,7 @@ if [ ! -v SKIP_UPDATE ]; then
         cd "$SRC/feeds/$feed"
         # AHEAD=$(git status | awk '/ahead of .upstream./ {print $8}')
         [ "$feed" == "mu7d" ] && _branch=rust || _branch=$BRANCH
-        if [ "$feed" == "luci" ]; then
-            rebase-luci.sh
-        else
-            git fetch --all && git log "HEAD${AHEAD:+-$AHEAD}..upstream/$_branch" && git rebase "upstream/$_branch"
-        fi
+        git fetch --all && git log "HEAD${AHEAD:+-$AHEAD}..upstream/$_branch" && git rebase "upstream/$_branch"
     done
     cd "$SRC"
     ./scripts/feeds update -af && ./scripts/feeds install -af
