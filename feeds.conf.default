@@ -1,3 +1,4 @@
+src-git criba https://git.marcet.info/javier/criba.git
 src-git mu7d https://git.marcet.info/javier/movistar-u7d.git;rust
 src-git packages https://git.openwrt.org/feed/packages.git
 src-git luci https://git.openwrt.org/project/luci.git
