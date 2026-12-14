@@ -121,6 +121,7 @@ set_target() { # <n>
 			die "Slot $n has no squashfs or ext4 rootfs on /dev/$dev; -f sets it anyway"
 	}
 
+	mount -o remount,rw "$BOOTMNT" || die "Unable to mount /dev/$bootpart read-write"
 	grub-editenv "$GRUBENV" set attempt=0 target_slot=$n || die "Unable to write $GRUBENV"
 	sync
 
@@ -151,7 +152,7 @@ running=$((1 - slot))
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 mkdir -p "$BOOTMNT"
-mount -o rw,noatime "/dev/$bootpart" "$BOOTMNT" || die "Unable to mount /dev/$bootpart"
+mount -o ro,noatime "/dev/$bootpart" "$BOOTMNT" || die "Unable to mount /dev/$bootpart"
 GRUBENV="$BOOTMNT/boot/grub/grubenv"
 [ -f "$GRUBENV" ] || die "No $GRUBENV on /dev/$bootpart"
 
