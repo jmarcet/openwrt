@@ -126,7 +126,7 @@ define prepare_rootfs
 	@-find $(1) -name .svn -o -name .git -o -name '.#*' | $(XARGS) rm -rf
 	@( \
 		KDIR="$(BUILD_DIR)/linux-$(BOARD)$(if $(SUBTARGET),_$(SUBTARGET))"; \
-		LINUX_VERSION="`ls $$KDIR/ | grep '^linux-[56]'`"; \
+		LINUX_VERSION="`ls $$KDIR/ | grep '^linux-[0-9]'`"; \
 		LINUX_DIR="$$KDIR/$$LINUX_VERSION"; \
 		LINUX_UNAME_VERSION="`ls $(1)/lib/modules/`"; \
 		TARGET_MODULES_DIR="$(1)/lib/modules/$$LINUX_UNAME_VERSION"; \
