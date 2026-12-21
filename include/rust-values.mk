@@ -281,6 +281,19 @@ ifneq ($(filter mips mipsel mips64 mips64el,$(ARCH)),)
   endif
 endif
 
+# x86-64 CPUs have the same names in gcc's -march and LLVM's target-cpu, so the
+# Rust code, libstd included, is built for the CPU the C and C++ code is built
+# for. Not on i386, where the subtargets' -march go below the i586 rustc's i586
+# target takes for granted, nor on ARM, where -march names an architecture
+# rather than a CPU.
+ifeq ($(ARCH),x86_64)
+  RUSTC_TARGET_CPU:=$(patsubst -march=%,%,$(lastword \
+	$(filter -march=%,$(TARGET_OPTIMIZATION))))
+  ifneq ($(RUSTC_TARGET_CPU),)
+    RUSTC_TARGET_FLAGS+=-Ctarget-cpu=$(RUSTC_TARGET_CPU)
+  endif
+endif
+
 # mpc85xx (e500v2) has no FPU, but shares the hard-float powerpc triple
 ifeq ($(ARCH)$(CONFIG_SOFT_FLOAT),powerpcy)
   RUSTC_TARGET_FLAGS+=-Ctarget-feature=-hard-float
