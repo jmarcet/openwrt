@@ -19,6 +19,24 @@ fi
 echo "Upggrading with image $(ls -al $_image_path)"
 
 scp $_image_path root@shinnosuke:/tmp/
-ssh root@shinnosuke "sysupgrade -i -n -v /tmp/$_image_name"
+
+# sysupgrade runs the first reboot in PATH once the reboot is confirmed:
+# this one spins up the rotational disks first, as a disk in standby at
+# the reboot stalls the next boot while it spins up. Each read is direct,
+# at a random offset, so no cache answers it in place of the platters.
+ssh root@shinnosuke 'mkdir -p /tmp/sysupgrade-wake && cat > /tmp/sysupgrade-wake/reboot && chmod 755 /tmp/sysupgrade-wake/reboot' <<'EOF'
+#!/bin/sh
+for d in /sys/block/sd*; do
+	[ "$(cat $d/queue/rotational 2>/dev/null)" = 1 ] || continue
+	blocks=$(( $(cat $d/size) / 8 ))
+	[ $blocks -gt 0 ] || continue
+	echo "Spinning up /dev/${d##*/}..."
+	dd if=/dev/${d##*/} of=/dev/null bs=4096 count=1 iflag=direct \
+		skip=$(( ((RANDOM << 15) | RANDOM) % blocks )) 2>/dev/null &
+done
+wait
+exec /sbin/reboot "$@"
+EOF
+ssh root@shinnosuke "PATH=/tmp/sysupgrade-wake:\$PATH sysupgrade -i -n -v /tmp/$_image_name"
 
 exit 0
