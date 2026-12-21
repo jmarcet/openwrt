@@ -142,6 +142,22 @@ define prepare_rootfs
 			$$LINUX_DIR/scripts/sign-file $$(sed -n 's/^CONFIG_MODULE_SIG_HASH="\(.*\)"/\1/p' $$LINUX_DIR/.config) $$LINUX_DIR/certs/signing_key.pem $$LINUX_DIR/certs/signing_key.x509 $$kmod; \
 		done; \
 		cp -f $$LINUX_DIR/modules.{builtin,order} $$TARGET_MODULES_DIR/; \
+		for list in $(1)/etc/modules.d/*; do \
+			[ -f "$$list" ] || continue; \
+			while read -r mod args; do \
+				kmod="$$TARGET_MODULES_DIR/$$mod.ko"; \
+				if [ -f "$$kmod" ] && tr '\0' '\n' < "$$kmod" | grep -q '^alias=fs-'; then \
+					echo "Loading $$mod on mount" >&2; \
+				else \
+					echo "$$mod$${args:+ $$args}"; \
+				fi; \
+			done < "$$list" > "$$list.new"; \
+			if [ -s "$$list.new" ]; then \
+				mv -f "$$list.new" "$$list"; \
+			else \
+				rm -f "$$list" "$$list.new" "$(1)/etc/modules-boot.d/$${list##*/}"; \
+			fi; \
+		done; \
 	)
 	$(call clean_ipkg,$(1))
 	$(call mklibs,$(1))
