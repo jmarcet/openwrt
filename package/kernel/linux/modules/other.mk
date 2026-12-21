@@ -402,7 +402,7 @@ define KernelPackage/mmc-realtek
 	CONFIG_MEMSTICK_DEBUG=n \
 	CONFIG_MEMSTICK_JMICRON_38X \
 	CONFIG_MEMSTICK_R592 \
-	CONFIG_MEMSTICK_REALTEK_PCI \
+	CONFIG_MEMSTICK_REALTEK_PCI@lt7.3 \
 	CONFIG_MEMSTICK_TIFM_MS \
 	CONFIG_MEMSTICK_UNSAFE_RESUME=n \
 	CONFIG_MFD_CORE \
@@ -415,8 +415,8 @@ define KernelPackage/mmc-realtek
 	$(LINUX_DIR)/drivers/misc/cardreader/rtsx_pci.ko \
 	$(LINUX_DIR)/drivers/mmc/host/rtsx_pci_sdmmc.ko \
 	$(LINUX_DIR)/drivers/memstick/core/memstick.ko \
-	$(LINUX_DIR)/drivers/memstick/host/rtsx_pci_ms.ko
-  AUTOLOAD:=$(call AutoProbe,rtsx_pci rtsx_pci_sdmmc rtsx_pci_ms,1)
+	$(LINUX_DIR)/drivers/memstick/host/rtsx_pci_ms.ko@lt7.3
+  AUTOLOAD:=$(call AutoProbe,rtsx_pci rtsx_pci_sdmmc rtsx_pci_ms@lt7.3,1)
 endef
 
 define KernelPackage/mmc-realtek/description
