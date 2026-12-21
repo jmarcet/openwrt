@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Javier Marcet <javier@marcet.info>
+Date: Mon, 21 Dec 2026 03:53:57 +0100
+Subject: [PATCH] sign-file: use CMS with LibreSSL
+
+LibreSSL has shipped CMS for years, but sign-file still takes the
+PKCS#7 fallback for any LibreSSL, and that path signs with SHA-1 only.
+Built against OpenWrt's host LibreSSL, it exits 3 for every module
+when MODULE_SIG_HASH is anything else.
+
+Leave the fallback to builds that really lack CMS: OpenSSL before 1.0
+and any library that defines OPENSSL_NO_CMS. Linux 7.3 drops the
+PKCS#7 path altogether.
+
+Signed-off-by: Javier Marcet <javier@marcet.info>
+---
+ scripts/sign-file.c | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/scripts/sign-file.c b/scripts/sign-file.c
+index 7070245..c02d857 100644
+--- a/scripts/sign-file.c
++++ b/scripts/sign-file.c
+@@ -51,8 +51,7 @@
+  * signing with anything other than SHA1 - so we're stuck with that if such is
+  * the case.
+  */
+-#if defined(LIBRESSL_VERSION_NUMBER) || \
+-	OPENSSL_VERSION_NUMBER < 0x10000000L || \
++#if OPENSSL_VERSION_NUMBER < 0x10000000L || \
+ 	defined(OPENSSL_NO_CMS)
+ #define USE_PKCS7
+ #endif
