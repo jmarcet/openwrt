@@ -1,0 +1,28 @@
+From: Javier Marcet <javier@marcet.info>
+Subject: [PATCH] libxdp: embed the XDP objects without LDFLAGS
+
+The rule that wraps a compiled XDP program into a relocatable object
+with ld --format=binary passes the LDFLAGS meant for linking programs
+and libraries. A distribution's LDFLAGS can break this partial link:
+mold does not take binary input at all, and --gc-sections makes ld.bfd
+fail on a relocatable link without an entry symbol.
+
+The partial link of a data blob needs none of them, so leave LDFLAGS
+out of it.
+
+Signed-off-by: Javier Marcet <javier@marcet.info>
+---
+ lib/libxdp/Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/lib/libxdp/Makefile
++++ b/lib/libxdp/Makefile
+@@ -134,7 +134,7 @@
+ 	$(QUIET_M4)$(M4) $(DEFINES) $< > $@ || ( ret=$$?; rm -f $@; exit $$ret )
+ 
+ $(EMBEDDED_XDP_OBJS): %.embed.o: %.o
+-	$(QUIET_CC)$(CC) -r -nostdlib -Wl,-z,noexecstack,--format=binary $(LDFLAGS) -o $@ $<
++	$(QUIET_CC)$(CC) -r -nostdlib -Wl,-z,noexecstack,--format=binary -o $@ $<
+ 	$(Q)$(OBJCOPY)  --rename-section .data=.rodata,alloc,load,readonly,data,contents $@
+ 
+ $(XDP_OBJS): %.o: %.c $(BPF_HEADERS) $(LIBMK)

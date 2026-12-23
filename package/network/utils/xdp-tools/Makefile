@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xdp-tools
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_VERSION:=1.6.3
 PKG_HASH:=78da363ff7dcf1a586f47800f16d644022bd33f3844864061a44616fce854fd8
 
@@ -155,6 +155,12 @@ CONFIGURE_VARS += \
 
 ifneq ($(findstring s,$(OPENWRT_VERBOSE)),)
 	MAKE_FLAGS+=V=1
+endif
+
+# libxdp's ABI check reads its objects' symbols with readelf, which finds
+# none in LTO objects
+ifdef CONFIG_USE_LTO
+	MAKE_FLAGS+=CHECK_RULES=
 endif
 
 MAKE_VARS += \
